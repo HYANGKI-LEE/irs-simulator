@@ -1,17 +1,45 @@
+/* 레이아웃: 채권/IRS 트레이딩 대시보드(TradingCheckboard docs)와 같은 형식 */
+:root { --accent:#2980B9; --border:#e5e7eb; --text:#222; --muted:#666; --bg:#fff; --side-bg:#f7f8fa; }
 * { box-sizing: border-box; }
-body {
-  margin: 0; background: #f4f5f7; color: #222;
-  font-family: "맑은 고딕", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; font-size: 13px;
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"맑은 고딕","Malgun Gothic",sans-serif;
+       color:var(--text); background:var(--bg); font-size:13px; }
+#layout { display:flex; min-height:100vh; }
+#sidebar { width:220px; flex:0 0 220px; background:var(--side-bg); border-right:1px solid var(--border);
+           padding:16px 8px; position:sticky; top:0; height:100vh; overflow-y:auto; }
+#sidebar .brand { font-size:13px; color:var(--muted); padding:4px 12px 14px; }
+#sidebar a { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:8px; color:var(--text);
+             text-decoration:none; font-size:15px; margin-bottom:2px; }
+#sidebar a:hover { background:#eceff3; }
+#sidebar a.active { background:#e3edf7; color:var(--accent); font-weight:600; }
+#main { flex:1; min-width:0; padding:24px 32px 60px; }
+#main h1 { font-size:28px; margin:0 0 6px; }
+#top-note { color:var(--muted); font-size:13px; margin-bottom:18px; }
+#menuBtn { display:none; }
+.page { display:none; }
+.page.active { display:block; }
+.tabgroup { margin-top:8px; }
+.tab-bar { display:flex; gap:4px; border-bottom:2px solid var(--border); margin-bottom:16px;
+           position:sticky; top:0; background:var(--bg); z-index:5; flex-wrap:wrap; }
+.tab-btn { border:none; background:none; padding:10px 14px; font-size:14px; cursor:pointer; color:var(--muted);
+           border-bottom:2px solid transparent; margin-bottom:-2px; border-radius:0; }
+.tab-btn:hover { color:var(--text); background:none; }
+.tab-btn.active { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; }
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+.section { margin:22px 0; }
+.section h4 { font-size:16px; margin:18px 0 8px; }
+.explain ul { margin:0; padding-left:20px; line-height:1.8; font-size:14px; }
+h2 { font-size:15px; margin:0 0 10px; }
+@media (max-width: 900px) {
+  #sidebar { position:fixed; left:-240px; transition:left .2s; z-index:20; box-shadow:2px 0 8px rgba(0,0,0,.1); }
+  #sidebar.open { left:0; }
+  #main { padding:16px; }
+  #menuBtn { display:inline-block; margin-bottom:8px; }
 }
-header { padding: 18px 24px 6px; }
-h1 { font-size: 20px; margin: 0 0 4px; }
-h2 { font-size: 14px; margin: 0 0 10px; }
-.sub { margin: 0; color: #666; }
-main { padding: 8px 24px 32px; }
 
 .top { display: grid; grid-template-columns: minmax(380px, 1.2fr) minmax(280px, 1fr) minmax(240px, .8fr); gap: 14px; margin-bottom: 14px; }
-@media (max-width: 1000px) { .top { grid-template-columns: 1fr; } }
-.panel { background: #fff; border: 1px solid #dcdfe4; border-radius: 6px; padding: 14px 16px; margin-bottom: 14px; }
+@media (max-width: 1150px) { .top { grid-template-columns: 1fr; } }
+.panel { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
 .top .panel { margin-bottom: 0; }
 
 table.form { border-collapse: collapse; }

@@ -129,8 +129,35 @@
     renderGrid(inp, meetings);
   }
 
+  // ---------- 사이드바·탭 (트레이딩 대시보드와 같은 방식) ----------
+  function showPage(id) {
+    document.querySelectorAll(".page").forEach(el => el.classList.remove("active"));
+    document.querySelectorAll("#sidebar a").forEach(el => el.classList.remove("active"));
+    const page = document.getElementById("page-" + id);
+    if (!page) return;
+    page.classList.add("active");
+    document.getElementById("nav-" + id).classList.add("active");
+    $("sidebar").classList.remove("open");
+    history.replaceState(null, "", "#" + id);
+  }
+  function initNav() {
+    document.querySelectorAll("#sidebar a").forEach(a => (a.onclick = e => { e.preventDefault(); showPage(a.dataset.page); }));
+    document.querySelectorAll(".tabgroup").forEach(g => {
+      const btns = g.querySelectorAll(":scope > .tab-bar > .tab-btn");
+      const panels = g.querySelectorAll(":scope > .tab-panel");
+      btns.forEach((b, i) => (b.onclick = () => {
+        btns.forEach((x, j) => x.classList.toggle("active", i === j));
+        panels.forEach((p, j) => p.classList.toggle("active", i === j));
+      }));
+    });
+    $("menuBtn").onclick = () => $("sidebar").classList.toggle("open");
+    const hash = location.hash.replace("#", "");
+    showPage(document.getElementById("page-" + hash) ? hash : "cashflow");
+  }
+
   // ---------- 시작 ----------
   function init() {
+    initNav();
     const today = new Date();
     $("start").value = C.iso(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())));
     $("fixed").value = 3.69;
@@ -152,7 +179,7 @@
       .then(r => r.json())
       .then(d => {
         DATA = d;
-        $("asof").textContent = `· 시장 데이터 기준일 ${d.as_of}`;
+        $("asof").textContent = d.as_of;
         const s = d.spread_stats;
         const ref = $("spRef");
         ref.innerHTML = `참고: <button type="button" class="link" data-v="${s.recent3y}">최근 3년 평균 ${s.recent3y.toFixed(3)}</button>
@@ -161,7 +188,7 @@
         recalc();
       })
       .catch(() => {
-        $("asof").textContent = "· 시장 데이터를 못 불러와서 전일 CD는 직접 입력해주세요";
+        $("asof").textContent = "불러오기 실패 (전일 CD는 직접 입력해주세요)";
         $("lastCdAuto").checked = false;
         recalc();
       });
