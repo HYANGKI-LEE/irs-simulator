@@ -59,7 +59,7 @@
     const idx = sel.selectedIndex;
     sel.innerHTML = names.map((n, j) => `<option value="${j}">${n || `시나리오 ${j + 1}`}</option>`).join("");
     if (prev !== undefined && prev !== "" && +prev < names.length) sel.value = prev;
-    else sel.value = String(idx >= 0 && idx < names.length ? idx : names.length - 1);
+    else sel.value = String(idx >= 0 && idx < names.length ? idx : 0);
   }
   function readScenarios() {
     const st = readScenState();
@@ -79,7 +79,7 @@
   function parseList(s) { return s.split(/[,\s]+/).map(Number).filter(v => !isNaN(v) && s !== ""); }
 
   function updateAutoFields() {
-    // 전일 CD: 시작일 전날까지 가장 최근 값 (엑셀 Main!C12)
+    // 전일 CD: 시작일 전날까지 가장 최근 값
     if (DATA && $("lastCdAuto").checked && $("start").value) {
       const hit = C.valueBefore(DATA.cd, C.ymd($("start").value));
       if (hit) { $("lastCd").value = hit.value; $("lastCdSrc").textContent = `(${hit.date.slice(5).replace("-", "/")} CD91)`; }
@@ -208,10 +208,9 @@
     initNav();
     const today = new Date();
     $("start").value = C.iso(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())));
-    $("fixed").value = 3.69;
+    $("fixed").value = 3.65;   // 데이터를 불러오면 만기에 맞는 최신 IRS MID로 바뀜
     $("lastCd").value = 3.4;
     drawScen(defaultScen());
-    $("cfScen").value = String(C.DEFAULT_SCENARIOS.names.indexOf("엑셀 경로"));
 
     document.querySelectorAll("input.in, select.in").forEach(el => el.addEventListener("input", recalc));
     $("lastCdAuto").addEventListener("change", recalc);
@@ -230,7 +229,6 @@
     };
     $("resetScen").onclick = () => {
       drawScen(defaultScen());
-      $("cfScen").value = String(C.DEFAULT_SCENARIOS.names.indexOf("엑셀 경로"));
       recalc();
     };
 
@@ -239,6 +237,8 @@
       .then(d => {
         DATA = d;
         $("asof").textContent = d.as_of;
+        const cp = curvePoint(num("tenor"));
+        if (cp) $("fixed").value = cp.value;
         const s = d.spread_stats;
         const ref = $("spRef");
         ref.innerHTML = `참고: <button type="button" class="link" data-v="${s.recent3y}">최근 3년 평균 ${s.recent3y.toFixed(3)}</button>

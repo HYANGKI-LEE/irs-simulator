@@ -1,13 +1,11 @@
-// IRS 예상 현금흐름 계산 — 엑셀 '01. IRS 예상 현금흐름.xlsx' Main(Simulator) 시트와 같은 규칙.
+// IRS 예상 현금흐름 계산 (CD 91일물 3개월 리셋, ACT/365)
 //
-// - 지급일: 시작일에서 3개월씩 EDATE를 이어 붙임 (엑셀 I4=EDATE(C5,3), J4=EDATE(I4,3) …
-//   → 11/30 시작이면 2/28 이후 계속 28일). 만기일(시작일+만기×12개월) 이하만.
+// - 지급일: 시작일에서 3개월씩 이어 붙임 (직전 지급일 + 3개월 → 11/30 시작이면 2/28, 5/28, …).
+//   만기일(시작일 + 만기×12개월) 이하만. 휴일 조정 없음.
 // - Fixed = IRS금리 × 일수/365 × 명목
 // - Float = 1구간은 '전일 CD 금리', 2구간부터 (직전 지급일 기준 예상 기준금리 + CD-기준금리) × 일수/365 × 명목
-// - 예상 기준금리 = 그 날짜 이전(포함) 가장 최근 금통위 금리 (엑셀 LOOKUP)
+// - 예상 기준금리 = 그 날짜 이전(포함) 가장 최근 금통위 금리
 // - Receive: Inflow=Fixed, Outflow=Float / Pay: 반대.  Total = Inflow − Outflow
-//
-// 엑셀 한계(만기 2년 초과 시 뒷구간 Float #N/A로 합계 누락)는 여기선 없음.
 // 날짜는 모두 UTC 자정 Date로 다룬다(시간대 오차 방지).
 
 (function (root) {
@@ -48,7 +46,7 @@
     return out;
   }
 
-  // k = 1부터 (엑셀 3행의 1,2,3…)
+  // k = 1부터
   function spreadFor(inp, k) {
     return inp.spreadMode === "Constant" ? inp.spread : inp.spreadBase + (inp.spreadStepBp / 100) * k;
   }
@@ -80,15 +78,7 @@
     return { total, ret: notional ? total / notional : 0 };
   }
 
-  // 엑셀 K25:R29: 행 = CD-기준금리, 열 = IRS 레벨 (스프레드는 Constant로)
-  function scenarioGrid(inp, meetings, levels, spreads) {
-    return spreads.map(sp => levels.map(lv => {
-      const x = Object.assign({}, inp, { fixedRate: lv, spreadMode: "Constant", spread: sp });
-      return summary(x, cashflows(x, meetings)).total;
-    }));
-  }
-
-  // 정렬된 일별 시계열 {d:[iso], v:[num]}에서 date '전날까지' 가장 최근 값 (엑셀 C12: MATCH(오늘)-1행)
+  // 정렬된 일별 시계열 {d:[iso], v:[num]}에서 date '전날까지' 가장 최근 값
   function valueBefore(series, d) {
     const key = iso(d);
     let lo = 0, hi = series.d.length - 1, ans = -1;
@@ -101,12 +91,6 @@
   function valueOnOrBefore(series, d) {
     return valueBefore(series, new Date(d.getTime() + DAY));
   }
-
-  const DEFAULT_MEETINGS = [
-    ["2026-04-10", 2.5], ["2026-05-28", 2.5], ["2026-07-16", 2.75], ["2026-08-27", 3.0],
-    ["2026-10-22", 3.0], ["2026-11-26", 3.25], ["2027-01-28", 3.25], ["2027-02-25", 3.5],
-    ["2027-04-22", 3.5], ["2027-05-20", 3.75], ["2027-07-29", 3.75], ["2027-08-26", 3.75],
-  ];
 
   // 손익분기 IRS 금리: Total Flow는 IRS금리에 정비례(1차식)하므로 두 점으로 0이 되는 금리를 구한다.
   // Receive면 이 금리보다 높게, Pay면 낮게 진입해야 이익. bp1 = IRS금리 1bp당 Total 변화(원, Receive 기준 +).
@@ -127,22 +111,25 @@
     }));
   }
 
-  // 기본 기준금리 시나리오: 회의 날짜는 엑셀과 같고, 2026-11-26(3.25)까지는 실제 경로를 공유
-  const SCEN_DATES = DEFAULT_MEETINGS.map(m => m[0]);
+  // 기본 기준금리 시나리오. 지난 회의는 실제 기준금리(모든 시나리오 공통), 이후는 시나리오별.
+  const MEETINGS = [
+    ["2026-04-10", 2.5], ["2026-05-28", 2.5], ["2026-07-16", 2.75], ["2026-08-27", 3.0],
+    ["2026-10-22", 3.0], ["2026-11-26", 3.25], ["2027-01-28"], ["2027-02-25"],
+    ["2027-04-22"], ["2027-05-20"], ["2027-07-29"], ["2027-08-26"],
+  ];
   const DEFAULT_SCENARIOS = {
-    names: ["동결", "1월 인상", "1·4월 인상", "엑셀 경로"],
-    dates: SCEN_DATES,
-    rates: DEFAULT_MEETINGS.map(([d, r]) => {
-      if (d <= "2026-11-26") return [r, r, r, r];
+    names: ["동결", "1월 인상", "1·4월 인상"],
+    dates: MEETINGS.map(m => m[0]),
+    rates: MEETINGS.map(([d, r]) => {
+      if (r !== undefined) return [r, r, r];
       const jan = d >= "2027-01-28" ? 3.5 : 3.25;
       const janApr = d >= "2027-04-22" ? 3.75 : jan;
-      return [3.25, jan, janApr, r];
+      return [3.25, jan, janApr];
     }),
   };
 
   const api = { EOK, ymd, iso, edate, policyRateOn, paymentDates, cashflows, summary,
-                scenarioGrid, breakeven, rateScenarioTable, valueBefore, valueOnOrBefore,
-                DEFAULT_MEETINGS, DEFAULT_SCENARIOS };
+                breakeven, rateScenarioTable, valueBefore, valueOnOrBefore, DEFAULT_SCENARIOS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.IRSCalc = api;
 })(this);
