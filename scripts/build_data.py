@@ -106,6 +106,7 @@ def main():
             "longrun": round(sum(sp_long) / len(sp_long), 4) if sp_long else None,
         },
     }
+    wb.close()   # 안 닫으면 윈도우에서 파일 교체가 막힘
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}  ({OUT.stat().st_size/1024:.0f} KB)  as_of={last}")
     print("spread_stats", out["spread_stats"])

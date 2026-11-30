@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 ~$*
 .claude/settings.local.json
+scripts/vendor/
+scripts/logs/
+data/irs_data.prev.xlsx
