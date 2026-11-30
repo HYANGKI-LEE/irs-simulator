@@ -25,6 +25,7 @@
     </div>
     <div class="tab-panel active">
   <section class="top">
+    <div class="stack">
     <!-- 거래 조건 (엑셀 B5:C12) -->
     <div class="panel">
       <h2>거래 조건</h2>
@@ -49,20 +50,6 @@
       </table>
     </div>
 
-    <!-- 금통위 (엑셀 E5:F17) -->
-    <div class="panel">
-      <h2>금통위 · 예상 기준금리</h2>
-      <table class="grid" id="meetTbl">
-        <thead><tr><th>금통위</th><th>예상 기준금리</th><th></th></tr></thead>
-        <tbody></tbody>
-      </table>
-      <div class="row-btns">
-        <button type="button" id="addMeet">+ 회의 추가</button>
-        <button type="button" id="resetMeet">엑셀 기본값으로</button>
-      </div>
-      <p class="hint">리셋일에는 그날 이전(같은 날 포함) 가장 최근 회의 금리가 적용돼요.</p>
-    </div>
-
     <!-- 요약 -->
     <div class="panel summary">
       <h2>결과</h2>
@@ -71,8 +58,23 @@
         <tr><th>Total Flow (억원)</th><td id="totEok"></td></tr>
         <tr><th>Return</th><td id="ret"></td></tr>
         <tr><th>지급 횟수</th><td id="nPay"></td></tr>
+        <tr><th>적용 시나리오</th><td><select id="cfScen" class="in"></select></td></tr>
       </table>
     </div>
+    </div>
+
+    <!-- 금통위 × 기준금리 시나리오 (엑셀 E5:F17을 시나리오별로 확장) -->
+    <div class="panel">
+      <h2>금통위 · 기준금리 시나리오</h2>
+      <div class="scroll"><table class="grid" id="scenTbl"></table></div>
+      <div class="row-btns">
+        <button type="button" id="addMeet">+ 회의 추가</button>
+        <button type="button" id="addScen">+ 시나리오 추가</button>
+        <button type="button" id="resetScen">기본값으로</button>
+      </div>
+      <p class="hint">칸 값 = 그 회의 후 기준금리. 시나리오 이름도 바로 고칠 수 있어요. 리셋일에는 그날 이전(같은 날 포함) 가장 최근 회의 금리가 적용돼요.</p>
+    </div>
+
   </section>
 
   <!-- 현금흐름 (엑셀 H4:U14) -->
@@ -81,20 +83,22 @@
     <div class="scroll"><table class="grid cf" id="cfTbl"></table></div>
   </section>
 
-  <!-- 시나리오 표 (엑셀 K24:R29) -->
+  <!-- 시나리오 표: 기준금리 시나리오 × CD-기준금리 -->
   <section class="panel">
-    <h2>시나리오 표: IRS 레벨 × CD-기준금리 → Total Flow</h2>
-    <p class="hint">다른 조건(만기·방향·금통위 경로·전일 CD)은 위 그대로, 스프레드만 Constant로 바꿔 계산해요.</p>
+    <h2>시나리오 표: 기준금리 시나리오 × CD-기준금리</h2>
+    <p class="hint">거래 조건(시작일·만기·거래대금·전일 CD)은 위 그대로, 스프레드만 Constant로 바꿔 계산해요. <span id="bp1"></span></p>
     <table class="form inline">
       <tr>
-        <th>IRS 레벨 (%)</th><td><input type="text" id="levels" class="in wide" value="3.4, 3.5, 3.6, 3.65, 3.7, 3.8, 3.9, 4.0"></td>
         <th>CD-기준금리 (%p)</th><td><input type="text" id="spreads" class="in wide" value="0.12, 0.2, 0.3, 0.4"></td>
-        <th>단위</th><td><select id="unit" class="in"><option>원</option><option>백만원</option><option>억원</option></select></td>
+        <th>값</th><td><select id="scenMode" class="in">
+          <option value="breakeven">손익분기 IRS 금리 (%)</option>
+          <option value="total">Total Flow (입력한 IRS금리 기준)</option></select></td>
+        <th class="unit-only">단위</th><td class="unit-only"><select id="unit" class="in"><option>원</option><option>백만원</option><option>억원</option></select></td>
       </tr>
     </table>
     <div class="scroll"><table class="grid" id="gridTbl"></table></div>
+    <p class="hint" id="gridNote"></p>
   </section>
-
     </div>
     <div class="tab-panel">
       <div class="section explain">
@@ -116,7 +120,12 @@
         <h4>엑셀과 다른 점</h4>
         <ul>
           <li>엑셀은 만기가 2년을 넘으면 뒷구간 Float가 #N/A가 되어 합계에서 빠졌는데, 여기서는 끝까지 계산합니다.</li>
-          <li>시나리오 표(IRS 레벨 × CD-기준금리)를 하나씩 붙여넣지 않고 자동 계산합니다.</li>
+          <li>금통위 경로를 시나리오 여러 개로 넣고, 기준금리 시나리오 × CD-기준금리 표를 자동 계산합니다.</li>
+        </ul>
+        <h4>손익분기 IRS 금리</h4>
+        <ul>
+          <li>Total Flow는 IRS금리에 정비례하므로, Total Flow = 0이 되는 IRS금리를 바로 구할 수 있습니다.</li>
+          <li>Receive는 이 금리보다 높게, Pay는 낮게 진입하면 이익입니다. 진입 레벨이 다르면 (진입금리 − 손익분기) × 1bp당 손익으로 환산하면 됩니다.</li>
         </ul>
       </div>
     </div>

@@ -20,26 +20,58 @@
     return DATA.irs[tenorLabel(y)] || null;
   }
 
-  // ---------- 금통위 표 ----------
-  function meetRow(date, rate) {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `<td><input type="date" class="in md" value="${date}"></td>
-      <td><input type="number" class="in mr" step="0.25" value="${rate}"></td>
-      <td><button type="button" title="삭제">✕</button></td>`;
-    tr.querySelector("button").onclick = () => { tr.remove(); recalc(); };
-    tr.querySelectorAll("input").forEach(i => i.addEventListener("input", recalc));
-    return tr;
+  // ---------- 금통위 × 기준금리 시나리오 표 ----------
+  // 상태는 화면(입력칸)에 있고, 행/열을 더하거나 뺄 때만 읽어서 다시 그린다.
+  function readScenState() {
+    const names = [...document.querySelectorAll("#scenTbl .sn")].map(i => i.value);
+    const rows = [...$("scenTbl").tBodies[0].rows];
+    return {
+      names,
+      dates: rows.map(tr => tr.querySelector(".md").value),
+      rates: rows.map(tr => [...tr.querySelectorAll(".sr")].map(i => i.value === "" ? "" : parseFloat(i.value))),
+    };
   }
-  function setMeetings(list) {
-    const tb = $("meetTbl").tBodies[0];
-    tb.innerHTML = "";
-    list.forEach(([d, r]) => tb.appendChild(meetRow(d, r)));
+  function drawScen(st) {
+    const keep = $("cfScen").value;
+    const head = `<tr><th>금통위</th>${st.names.map((n, j) =>
+      `<th><input type="text" class="in sn" value="${n.replace(/"/g, "&quot;")}"><button type="button" class="x" data-col="${j}" title="시나리오 삭제">✕</button></th>`).join("")}<th></th></tr>`;
+    const body = st.dates.map((d, i) => `<tr><td><input type="date" class="in md" value="${d}"></td>${
+      st.names.map((_, j) => `<td><input type="number" class="in sr" step="0.25" value="${st.rates[i][j] ?? ""}"></td>`).join("")
+    }<td><button type="button" class="x" data-row="${i}" title="회의 삭제">✕</button></td></tr>`).join("");
+    $("scenTbl").innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+    $("scenTbl").querySelectorAll("input").forEach(el => el.addEventListener("input", () => { if (el.classList.contains("sn")) syncCfScen(); recalc(); }));
+    $("scenTbl").querySelectorAll("button[data-col]").forEach(btn => (btn.onclick = () => {
+      const s2 = readScenState(), j = +btn.dataset.col;
+      if (s2.names.length <= 1) return;
+      s2.names.splice(j, 1); s2.rates.forEach(r => r.splice(j, 1));
+      drawScen(s2); recalc();
+    }));
+    $("scenTbl").querySelectorAll("button[data-row]").forEach(btn => (btn.onclick = () => {
+      const s2 = readScenState(), i = +btn.dataset.row;
+      s2.dates.splice(i, 1); s2.rates.splice(i, 1);
+      drawScen(s2); recalc();
+    }));
+    syncCfScen(keep);
   }
-  function readMeetings() {
-    return [...$("meetTbl").tBodies[0].rows].map(tr => {
-      const d = tr.querySelector(".md").value, r = parseFloat(tr.querySelector(".mr").value);
-      return d && !isNaN(r) ? { date: C.ymd(d), rate: r } : null;
-    }).filter(Boolean);
+  function syncCfScen(keep) {
+    const sel = $("cfScen"), prev = keep ?? sel.value;
+    const names = [...document.querySelectorAll("#scenTbl .sn")].map(i => i.value);
+    const idx = sel.selectedIndex;
+    sel.innerHTML = names.map((n, j) => `<option value="${j}">${n || `시나리오 ${j + 1}`}</option>`).join("");
+    if (prev !== undefined && prev !== "" && +prev < names.length) sel.value = prev;
+    else sel.value = String(idx >= 0 && idx < names.length ? idx : names.length - 1);
+  }
+  function readScenarios() {
+    const st = readScenState();
+    return st.names.map((name, j) => ({
+      name: name || `시나리오 ${j + 1}`,
+      meetings: st.dates.map((d, i) => (d && typeof st.rates[i][j] === "number" && !isNaN(st.rates[i][j]))
+        ? { date: C.ymd(d), rate: st.rates[i][j] } : null).filter(Boolean),
+    }));
+  }
+  function defaultScen() {
+    const D = C.DEFAULT_SCENARIOS;
+    return { names: D.names.slice(), dates: D.dates.slice(), rates: D.rates.map(r => r.slice()) };
   }
 
   // ---------- 입력 ----------
@@ -101,23 +133,39 @@
     $("nPay").textContent = rows.length ? `${rows.length}회 (마지막 ${shortDate(rows[rows.length - 1].pay)})` : "0회";
   }
 
-  function renderGrid(inp, meetings) {
-    const levels = parseList($("levels").value), spreads = parseList($("spreads").value);
-    if (!levels.length || !spreads.length) { $("gridTbl").innerHTML = ""; return; }
-    const g = C.scenarioGrid(inp, meetings, levels, spreads);
-    const unit = $("unit").value;
-    const div = { "원": 1, "백만원": 1e6, "억원": C.EOK }[unit];
-    const fmt = v => (unit === "원" ? won(v) : (v / div).toLocaleString("ko-KR", { minimumFractionDigits: unit === "억원" ? 3 : 2, maximumFractionDigits: unit === "억원" ? 3 : 2 }));
+  function renderGrid(inp, scenarios) {
+    const spreads = parseList($("spreads").value);
+    const mode = $("scenMode").value;
+    document.querySelectorAll(".unit-only").forEach(e => (e.style.display = mode === "total" ? "" : "none"));
+    if (!spreads.length) { $("gridTbl").innerHTML = ""; return; }
+    const g = C.rateScenarioTable(inp, scenarios, spreads, mode);
+    const be = C.breakeven(inp, scenarios[0].meetings);
+    $("bp1").textContent = `IRS금리 1bp당 손익 ≈ ${won(be.bp1)}원 (만기 ${tenorLabel(inp.tenorYears)}, ${inp.notionalEok}억)`;
+    let fmt, color;
+    if (mode === "total") {
+      const unit = $("unit").value;
+      const div = { "원": 1, "백만원": 1e6, "억원": C.EOK }[unit];
+      const nd = unit === "억원" ? 3 : 2;
+      fmt = v => (unit === "원" ? won(v) : (v / div).toLocaleString("ko-KR", { minimumFractionDigits: nd, maximumFractionDigits: nd }));
+      color = v => cls(v);
+      $("gridNote").textContent = `IRS ${inp.fixedRate}% ${inp.side} 기준 Total Flow. 파랑 = 이익, 빨강 = 손실.`;
+    } else {
+      fmt = v => v.toFixed(3);
+      // 입력한 IRS금리로 진입했을 때 이익이면 파랑, 손실이면 빨강
+      color = v => cls(inp.side === "Pay" ? v - inp.fixedRate : inp.fixedRate - v);
+      $("gridNote").textContent = `${inp.side === "Pay" ? "Pay는 이 금리보다 낮게" : "Receive는 이 금리보다 높게"} 진입하면 이익. 색은 입력한 IRS금리 ${inp.fixedRate}%로 진입할 때 기준 (파랑 = 이익, 빨강 = 손실).`;
+    }
     $("gridTbl").innerHTML =
-      `<thead><tr><th class="rh">CD-기준 \\ IRS</th>${levels.map(l => `<th>${l}</th>`).join("")}</tr></thead><tbody>` +
-      spreads.map((sp, i) => `<tr><th class="rh">${sp}</th>${g[i].map(v => `<td class="${cls(v)}">${fmt(v)}</td>`).join("")}</tr>`).join("") +
+      `<thead><tr><th class="rh">기준금리 시나리오 ↓ · CD-기준 →</th>${spreads.map(sp => `<th>${sp}</th>`).join("")}</tr></thead><tbody>` +
+      scenarios.map((sc, i) => `<tr><th class="rh">${sc.name}</th>${g[i].map(v => v == null ? "<td>-</td>" : `<td class="${color(v)}">${fmt(v)}</td>`).join("")}</tr>`).join("") +
       `</tbody>`;
   }
 
   function recalc() {
     updateAutoFields();
     const inp = readInput();
-    const meetings = readMeetings();
+    const scenarios = readScenarios();
+    const meetings = (scenarios[+$("cfScen").value] || scenarios[0] || { meetings: [] }).meetings;
     const bad = [inp.tenorYears, inp.fixedRate, inp.notionalEok, inp.lastCd].some(v => isNaN(v)) || !$("start").value;
     if (bad || !meetings.length) {
       $("cfTbl").innerHTML = `<tr><td class="hint">${!meetings.length ? "금통위 일정을 한 줄 이상 넣어주세요." : "빈 칸을 채워주세요."}</td></tr>`;
@@ -126,7 +174,7 @@
     const rows = C.cashflows(inp, meetings);
     renderCf(rows, inp);
     renderSummary(rows, C.summary(inp, rows));
-    renderGrid(inp, meetings);
+    renderGrid(inp, scenarios);
   }
 
   // ---------- 사이드바·탭 (트레이딩 대시보드와 같은 방식) ----------
@@ -162,18 +210,29 @@
     $("start").value = C.iso(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())));
     $("fixed").value = 3.69;
     $("lastCd").value = 3.4;
-    setMeetings(C.DEFAULT_MEETINGS);
+    drawScen(defaultScen());
+    $("cfScen").value = String(C.DEFAULT_SCENARIOS.names.indexOf("엑셀 경로"));
 
     document.querySelectorAll("input.in, select.in").forEach(el => el.addEventListener("input", recalc));
     $("lastCdAuto").addEventListener("change", recalc);
     $("addMeet").onclick = () => {
-      const rows = readMeetings();
-      const last = rows.length ? rows.sort((a, b) => a.date - b.date)[rows.length - 1] : null;
-      const d = last ? C.iso(C.edate(last.date, 2)) : $("start").value;
-      $("meetTbl").tBodies[0].appendChild(meetRow(d, last ? last.rate : 3.0));
+      const st = readScenState();
+      const last = st.dates.filter(Boolean).sort().pop();
+      st.dates.push(last ? C.iso(C.edate(C.ymd(last), 2)) : $("start").value);
+      st.rates.push(st.rates.length ? st.rates[st.rates.length - 1].slice() : st.names.map(() => 3.0));
+      drawScen(st); recalc();
+    };
+    $("addScen").onclick = () => {
+      const st = readScenState();
+      st.names.push(`시나리오 ${st.names.length + 1}`);
+      st.rates.forEach(r => r.push(r.length ? r[r.length - 1] : ""));
+      drawScen(st); recalc();
+    };
+    $("resetScen").onclick = () => {
+      drawScen(defaultScen());
+      $("cfScen").value = String(C.DEFAULT_SCENARIOS.names.indexOf("엑셀 경로"));
       recalc();
     };
-    $("resetMeet").onclick = () => { setMeetings(C.DEFAULT_MEETINGS); recalc(); };
 
     fetch("data/rates.json", { cache: "no-cache" })
       .then(r => r.json())

@@ -108,8 +108,41 @@
     ["2027-04-22", 3.5], ["2027-05-20", 3.75], ["2027-07-29", 3.75], ["2027-08-26", 3.75],
   ];
 
+  // 손익분기 IRS 금리: Total Flow는 IRS금리에 정비례(1차식)하므로 두 점으로 0이 되는 금리를 구한다.
+  // Receive면 이 금리보다 높게, Pay면 낮게 진입해야 이익. bp1 = IRS금리 1bp당 Total 변화(원, Receive 기준 +).
+  function breakeven(inp, meetings) {
+    const t = f => { const x = Object.assign({}, inp, { fixedRate: f }); return summary(x, cashflows(x, meetings)).total; };
+    const t0 = t(0), slope = t(1) - t0;
+    if (!slope) return { rate: null, bp1: 0 };
+    return { rate: -t0 / slope, bp1: Math.abs(slope) / 100 };
+  }
+
+  // 기준금리 시나리오 × CD-기준금리 표. mode: "breakeven" | "total"
+  // scenarios: [{name, meetings:[{date, rate}]}]
+  function rateScenarioTable(inp, scenarios, spreads, mode) {
+    return scenarios.map(sc => spreads.map(sp => {
+      const x = Object.assign({}, inp, { spreadMode: "Constant", spread: sp });
+      if (!sc.meetings.length) return null;
+      return mode === "total" ? summary(x, cashflows(x, sc.meetings)).total : breakeven(x, sc.meetings).rate;
+    }));
+  }
+
+  // 기본 기준금리 시나리오: 회의 날짜는 엑셀과 같고, 2026-11-26(3.25)까지는 실제 경로를 공유
+  const SCEN_DATES = DEFAULT_MEETINGS.map(m => m[0]);
+  const DEFAULT_SCENARIOS = {
+    names: ["동결", "1월 인상", "1·4월 인상", "엑셀 경로"],
+    dates: SCEN_DATES,
+    rates: DEFAULT_MEETINGS.map(([d, r]) => {
+      if (d <= "2026-11-26") return [r, r, r, r];
+      const jan = d >= "2027-01-28" ? 3.5 : 3.25;
+      const janApr = d >= "2027-04-22" ? 3.75 : jan;
+      return [3.25, jan, janApr, r];
+    }),
+  };
+
   const api = { EOK, ymd, iso, edate, policyRateOn, paymentDates, cashflows, summary,
-                scenarioGrid, valueBefore, valueOnOrBefore, DEFAULT_MEETINGS };
+                scenarioGrid, breakeven, rateScenarioTable, valueBefore, valueOnOrBefore,
+                DEFAULT_MEETINGS, DEFAULT_SCENARIOS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.IRSCalc = api;
 })(this);
