@@ -11,6 +11,7 @@
   <nav id="sidebar">
     <div class="brand">IRS 시뮬레이터</div>
     <a href="#cashflow" id="nav-cashflow" data-page="cashflow"><span>💸</span><span>현금흐름 시뮬레이터</span></a>
+    <a href="#spread" id="nav-spread" data-page="spread"><span>📐</span><span>스프레드 포지션 진입</span></a>
   </nav>
   <main id="main">
     <button type="button" id="menuBtn" aria-label="메뉴">☰</button>
@@ -123,10 +124,121 @@
     </div>
   </div>
     </div>
+
+    <div class="page" id="page-spread">
+  <h1>📐 스프레드 포지션 진입</h1>
+  <div class="tabgroup" data-group="sp">
+    <div class="tab-bar">
+      <button type="button" class="tab-btn active">손익 (억원)</button>
+      <button type="button" class="tab-btn">월별 스프레드 손익 (bp)</button>
+      <button type="button" class="tab-btn">월별 분해</button>
+      <button type="button" class="tab-btn">진입일 확인</button>
+      <button type="button" class="tab-btn">계산 방법</button>
+    </div>
+
+    <!-- 손익 (억원) -->
+    <div class="tab-panel active">
+      <p class="hint" id="spLoading">데이터를 불러오는 중...</p>
+      <section class="panel">
+        <table class="form inline">
+          <tr>
+            <th>장기 다리 명목 (억원)</th><td><input type="number" id="spNotional" class="in" value="200" step="10"></td>
+            <th>진입 조건: 스프레드 &lt;</th><td><input type="number" id="spThresh" class="in" value="0" step="0.25" style="width:80px"> bp</td>
+            <td class="hint">장기 receive + 단기 pay, DV01 중립 (평행 이동이면 손익 0). 스프레드 변화 + 캐리 + 롤다운.</td>
+          </tr>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>현재 사이클 진입 신호</h2>
+        <div class="scroll"><table class="grid" id="spNow"></table></div>
+        <p class="hint" id="spNowNote"></p>
+      </section>
+
+      <section class="panel">
+        <h2>1. 월말 누적 손익 (억원)</h2>
+        <div class="scroll"><table class="grid" id="spCum"></table></div>
+      </section>
+
+      <section class="panel">
+        <h2>2. 12개월 손익 분해 (억원)</h2>
+        <div class="scroll"><table class="grid" id="spDecomp"></table></div>
+      </section>
+
+      <section class="top">
+        <div class="panel">
+          <h2>사이클 (첫 인상일 ~ 첫 인하일 전)</h2>
+          <div class="scroll"><table class="grid" id="spCycles"></table></div>
+          <div class="row-btns"><button type="button" id="spAddCycle">+ 사이클 추가</button><button type="button" id="spResetCycle">기본값으로</button></div>
+          <p class="hint">첫 인하일을 비워두면 진행 중인 사이클로 봐요.</p>
+        </div>
+        <div class="panel">
+          <h2>포지션 (장기 receive − 단기 pay)</h2>
+          <div class="scroll"><table class="grid" id="spPos"></table></div>
+          <div class="row-btns"><button type="button" id="spAddPos">+ 포지션 추가</button><button type="button" id="spResetPos">기본값으로</button></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 월별 스프레드 손익 (bp) -->
+    <div class="tab-panel">
+      <section class="panel">
+        <h2>월별 누적 스프레드 손익 (bp, +가 이익)</h2>
+        <p class="hint">진입 스프레드 − N개월 뒤 스프레드 (만기 고정, 캐리·롤다운 제외). N개월 뒤가 휴일이면 직전 거래일.</p>
+        <div class="scroll"><table class="grid" id="spBp"></table></div>
+      </section>
+    </div>
+
+    <!-- 월별 분해 -->
+    <div class="tab-panel">
+      <section class="panel">
+        <h2>월별 스왑 재평가 (bp, 장기 DV01 1단위 기준)</h2>
+        <p class="hint">매월 초 그때 금리로 DV01 1:1을 다시 맞추고 1개월 보유 → 1개월 줄어든 잔존만기 금리(두 만기 사이 직선 보간)로 평가 + 1개월 이자 정산.</p>
+        <table class="form inline"><tr><th>사이클 · 포지션</th><td><select id="spDetailSel" class="in" style="width:220px"></select></td></tr></table>
+        <div class="scroll"><table class="grid" id="spDetail"></table></div>
+      </section>
+    </div>
+
+    <!-- 진입일 확인 -->
+    <div class="tab-panel">
+      <section class="panel">
+        <h2>진입일(최초 역전일) 확인 (bp)</h2>
+        <p class="hint">연속 역전은 평일 기준(휴일은 직전 값). 마지막 열은 '5일 연속 마이너스'를 진입 조건으로 잡을 때의 날짜.</p>
+        <div class="scroll"><table class="grid" id="spCheck"></table></div>
+      </section>
+    </div>
+
+    <!-- 계산 방법 -->
+    <div class="tab-panel">
+      <div class="section explain">
+        <h4>진입</h4>
+        <ul>
+          <li>사이클: 첫 인상일부터 첫 인하일 전까지. 그 안에서 스프레드(장기 − 단기, bp)가 처음 진입 조건(기본 0bp) 미만으로 마감한 날 종가에 진입.</li>
+          <li>포지션: 장기 receive + 단기 pay. 단기 pay 명목 = 장기 명목 × 장기 DV01 ÷ 단기 DV01 (DV01 중립).</li>
+          <li>스티프너(장기 pay + 단기 receive)라면 손익·캐리 부호를 반대로 보면 됩니다.</li>
+        </ul>
+        <h4>월별 재평가</h4>
+        <ul>
+          <li>매월 초 그때 금리로 DV01 1:1을 다시 맞추고 1개월 보유. 1bp 손익은 진입 때 값으로 고정해 억원으로 환산합니다.</li>
+          <li>DV01 = (1 − (1 + r/400)^(−4×만기)) ÷ (r/100) (분기 복리 연금계수).</li>
+          <li>잔존만기 금리: 1개월 줄어든 만기를 한 단계 짧은 만기와 직선 보간 (예: 3Y → 2Y~3Y, 1Y → 9M~1Y, 10Y → 9Y~10Y).</li>
+          <li><b>스프레드 변화</b> = 같은 만기 스프레드의 변동 · <b>캐리</b> = (고정금리 − CD 91일) 1개월 이자 차이 · <b>롤다운</b> = 총손익 − 스프레드 변화 − 캐리.</li>
+          <li>거래비용·증거금·할인효과는 빠져 있습니다.</li>
+        </ul>
+        <h4>데이터</h4>
+        <ul>
+          <li>원화 IRS MID 종가(6M~10Y), 금투협 CD 91일, 기준금리. 평일 기준, 매일 자동 갱신.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+    </div>
   </main>
 </div>
 
 <script src="js/calc.js"></script>
+<script src="js/spread.js"></script>
 <script src="js/app.js"></script>
+<script src="js/spread_app.js"></script>
 </body>
 </html>

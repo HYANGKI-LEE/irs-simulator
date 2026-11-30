@@ -2,8 +2,8 @@
 
   1. data/irs_data.xlsx 를 인포맥스로 재조회 (refresh_excel.ps1, 임시 복사본에서 작업)
   2. 전 영업일 값이 CD·IRS·기준금리에 들어왔는지 확인 → 통과하면 data/irs_data.xlsx 교체
-  3. scripts/build_data.py 로 data/rates.json 재생성
-  4. data/rates.json 만 커밋·푸시 → GitHub Pages 반영
+  3. scripts/build_data.py 로 data/rates.json · data/history.json 재생성
+  4. data/rates.json · data/history.json 만 커밋·푸시 → GitHub Pages 반영
      (irs_data.xlsx 는 7MB라 PC에서만 갱신하고 GitHub에는 올리지 않음)
 
 로그온 트리거 때문에 하루에 여러 번 불릴 수 있어서, 성공하면 logs/done_YYYYMMDD 표식을 남기고
@@ -126,13 +126,16 @@ def _git(*cmd):
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", errors="replace").strip()
 
 
+PUBLISH_FILES = ["data/rates.json", "data/history.json"]
+
+
 def publish(as_of):
-    _git("add", "data/rates.json")
-    rc, out = _git("status", "--porcelain", "--", "data/rates.json")
+    _git("add", *PUBLISH_FILES)
+    rc, out = _git("status", "--porcelain", "--", *PUBLISH_FILES)
     if not out.strip():
-        log("  [배포] rates.json 변경 없음 - 커밋/푸시 생략")
+        log("  [배포] 데이터 변경 없음 - 커밋/푸시 생략")
         return
-    rc, out = _git("commit", "-m", f"데이터 업데이트 ({as_of})", "--", "data/rates.json")
+    rc, out = _git("commit", "-m", f"데이터 업데이트 ({as_of})", "--", *PUBLISH_FILES)
     if rc != 0:
         raise RuntimeError("git commit 실패: " + out[:200])
     rc, out = _git("push", "origin", "main")

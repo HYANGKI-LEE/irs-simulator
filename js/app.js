@@ -187,6 +187,7 @@
     document.getElementById("nav-" + id).classList.add("active");
     $("sidebar").classList.remove("open");
     history.replaceState(null, "", "#" + id);
+    document.dispatchEvent(new CustomEvent("pageshow-" + id));
   }
   function initNav() {
     document.querySelectorAll("#sidebar a").forEach(a => (a.onclick = e => { e.preventDefault(); showPage(a.dataset.page); }));
