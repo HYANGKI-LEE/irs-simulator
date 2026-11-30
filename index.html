@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRS 예상 현금흐름 시뮬레이터</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>IRS 예상 현금흐름 시뮬레이터</h1>
+  <p class="sub">CD 91일물 3개월 리셋 · ACT/365 · 노란 칸을 바꾸면 바로 다시 계산돼요. <span id="asof"></span></p>
+</header>
+
+<main>
+  <section class="top">
+    <!-- 거래 조건 (엑셀 B5:C12) -->
+    <div class="panel">
+      <h2>거래 조건</h2>
+      <table class="form">
+        <tr><th>지급시작일</th><td><input type="date" id="start" class="in"></td><td></td></tr>
+        <tr><th>만기(년)</th><td><input type="number" id="tenor" class="in" value="1" min="0.25" step="0.25"></td><td></td></tr>
+        <tr><th>IRS금리 (%)</th><td><input type="number" id="fixed" class="in" step="0.0025"></td>
+            <td><button type="button" class="link" id="fixedMid"></button></td></tr>
+        <tr><th>거래종류</th><td>
+              <select id="side" class="in"><option>Receive</option><option>Pay</option></select></td>
+            <td class="hint">Fixed 기준</td></tr>
+        <tr><th>거래대금(억)</th><td><input type="number" id="notional" class="in" value="100" step="10"></td><td></td></tr>
+        <tr><th>CD-기준금리 방식</th><td>
+              <select id="spMode" class="in"><option>Constant</option><option>직접입력</option></select></td><td></td></tr>
+        <tr class="mode-const"><th>CD-기준금리 (%p)</th><td><input type="number" id="spread" class="in" value="0.14" step="0.01"></td>
+            <td class="hint" id="spRef"></td></tr>
+        <tr class="mode-manual"><th>시작값 (%p)</th><td><input type="number" id="spBase" class="in" value="0.35" step="0.01"></td>
+            <td class="hint">구간 k = 시작값 + 변화×k</td></tr>
+        <tr class="mode-manual"><th>구간마다 변화 (bp)</th><td><input type="number" id="spStep" class="in" value="0" step="0.5"></td><td></td></tr>
+        <tr><th>전일 CD 금리 (%)</th><td><input type="number" id="lastCd" class="in" step="0.01"></td>
+            <td class="hint"><label><input type="checkbox" id="lastCdAuto" checked> 데이터에서 자동</label> <span id="lastCdSrc"></span></td></tr>
+      </table>
+    </div>
+
+    <!-- 금통위 (엑셀 E5:F17) -->
+    <div class="panel">
+      <h2>금통위 · 예상 기준금리</h2>
+      <table class="grid" id="meetTbl">
+        <thead><tr><th>금통위</th><th>예상 기준금리</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row-btns">
+        <button type="button" id="addMeet">+ 회의 추가</button>
+        <button type="button" id="resetMeet">엑셀 기본값으로</button>
+      </div>
+      <p class="hint">리셋일에는 그날 이전(같은 날 포함) 가장 최근 회의 금리가 적용돼요.</p>
+    </div>
+
+    <!-- 요약 -->
+    <div class="panel summary">
+      <h2>결과</h2>
+      <table class="form">
+        <tr><th>Total Flow (원)</th><td id="totWon" class="big"></td></tr>
+        <tr><th>Total Flow (억원)</th><td id="totEok"></td></tr>
+        <tr><th>Return</th><td id="ret"></td></tr>
+        <tr><th>지급 횟수</th><td id="nPay"></td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 현금흐름 (엑셀 H4:U14) -->
+  <section class="panel">
+    <h2>구간별 현금흐름 (원)</h2>
+    <div class="scroll"><table class="grid cf" id="cfTbl"></table></div>
+  </section>
+
+  <!-- 시나리오 표 (엑셀 K24:R29) -->
+  <section class="panel">
+    <h2>시나리오 표: IRS 레벨 × CD-기준금리 → Total Flow</h2>
+    <p class="hint">다른 조건(만기·방향·금통위 경로·전일 CD)은 위 그대로, 스프레드만 Constant로 바꿔 계산해요.</p>
+    <table class="form inline">
+      <tr>
+        <th>IRS 레벨 (%)</th><td><input type="text" id="levels" class="in wide" value="3.4, 3.5, 3.6, 3.65, 3.7, 3.8, 3.9, 4.0"></td>
+        <th>CD-기준금리 (%p)</th><td><input type="text" id="spreads" class="in wide" value="0.12, 0.2, 0.3, 0.4"></td>
+        <th>단위</th><td><select id="unit" class="in"><option>원</option><option>백만원</option><option>억원</option></select></td>
+      </tr>
+    </table>
+    <div class="scroll"><table class="grid" id="gridTbl"></table></div>
+  </section>
+
+  <p class="foot">원본: 01. IRS 예상 현금흐름.xlsx Main(Simulator). 지급일은 엑셀처럼 직전 지급일에서 3개월씩 이어 붙여요(휴일 조정 없음).
+    엑셀은 만기 2년이 넘으면 뒷구간이 합계에서 빠졌는데, 여기서는 끝까지 계산해요.</p>
+</main>
+
+<script src="js/calc.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
